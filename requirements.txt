@@ -1,0 +1,8 @@
+streamlit
+deepface
+opencv-python
+tf-keras
+pillow
+numpy
+pandas
+plotly
