@@ -5,7 +5,7 @@ import pandas as pd
 import plotly.express as px
 import cv2
 
-from PIL import Image
+from PIL import Image, ImageOps
 from deepface import DeepFace
 
 # ==========================================
@@ -15,34 +15,72 @@ from deepface import DeepFace
 st.set_page_config(
     page_title="AI Facial Emotion Detection",
     page_icon="😊",
-    layout="wide"
+    layout="centered",
+    initial_sidebar_state="collapsed"
 )
 
 # ==========================================
-# CUSTOM CSS
+# MOBILE-FRIENDLY CSS
 # ==========================================
 
 st.markdown("""
 <style>
 .main-title {
     text-align: center;
-    font-size: 38px;
+    font-size: clamp(25px, 5vw, 38px);
     font-weight: bold;
     color: #2563eb;
+    line-height: 1.3;
 }
 
 .subtitle {
     text-align: center;
     color: gray;
-    font-size: 17px;
+    font-size: clamp(14px, 3vw, 17px);
 }
 
 .result-box {
-    padding: 25px;
+    padding: 20px;
     border-radius: 15px;
     background-color: #e8f5e9;
     text-align: center;
     color: #166534;
+    overflow-wrap: break-word;
+}
+
+.result-box h1 {
+    font-size: 45px;
+}
+
+.result-box h2 {
+    font-size: clamp(22px, 5vw, 30px);
+}
+
+.stButton button {
+    width: 100%;
+    min-height: 48px;
+    font-size: 16px;
+    border-radius: 10px;
+}
+
+[data-testid="stImage"] img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 10px;
+}
+
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+    padding-left: 1rem;
+    padding-right: 1rem;
+}
+
+@media (max-width: 600px) {
+    .block-container {
+        padding-left: 0.8rem;
+        padding-right: 0.8rem;
+    }
 }
 </style>
 """, unsafe_allow_html=True)
@@ -115,56 +153,79 @@ uploaded_file = st.file_uploader(
     type=["jpg", "jpeg", "png"]
 )
 
+# Maximum image upload size: 8 MB
+MAX_FILE_SIZE = 8 * 1024 * 1024
+
+# Maximum image dimensions for AI processing
+MAX_IMAGE_DIMENSION = 1280
+
 # ==========================================
 # IMAGE PROCESSING
 # ==========================================
 
 if uploaded_file is not None:
 
+    if uploaded_file.size > MAX_FILE_SIZE:
+        st.error(
+            "Image is too large. Please upload an image "
+            "smaller than 8 MB."
+        )
+        st.stop()
+
     try:
-        image = Image.open(uploaded_file).convert("RGB")
+        # Open and correct image orientation
+        image = Image.open(uploaded_file)
+        image = ImageOps.exif_transpose(image).convert("RGB")
+
+        original_width, original_height = image.size
+
+        # Resize large images to reduce memory usage
+        image.thumbnail(
+            (MAX_IMAGE_DIMENSION, MAX_IMAGE_DIMENSION),
+            Image.Resampling.LANCZOS
+        )
 
         image_array = np.array(image)
 
-        col1, col2 = st.columns(2)
+        # Display image first (mobile-friendly single column)
+        st.image(
+            image,
+            caption="Uploaded Image",
+            width="stretch"
+        )
 
-        with col1:
-            st.image(
-                image,
-                caption="Uploaded Image",
-                use_container_width=True
-            )
+        # Image information
+        st.subheader("📋 Image Information")
 
-        with col2:
-            st.subheader("Image Information")
-            st.write("Width:", image.width, "pixels")
-            st.write("Height:", image.height, "pixels")
-            st.write("Image format:", uploaded_file.type)
+        st.write("Original width:", original_width, "pixels")
+        st.write("Original height:", original_height, "pixels")
+        st.write("Processing width:", image.width, "pixels")
+        st.write("Processing height:", image.height, "pixels")
+        st.write("Image format:", uploaded_file.type)
 
         st.divider()
 
         # ==========================================
-        # EMOTION DETECTION BUTTON
+        # ANALYZE BUTTON
         # ==========================================
 
         if st.button(
             "🔍 Analyze Emotion",
             type="primary",
-            use_container_width=True
+            width="stretch"
         ):
 
-            with st.spinner("AI is analyzing the face..."):
+            with st.spinner(
+                "AI is analyzing the face. Please wait..."
+            ):
 
-                # Convert RGB image to BGR for OpenCV
+                # Convert RGB to BGR
                 image_bgr = cv2.cvtColor(
                     image_array,
                     cv2.COLOR_RGB2BGR
                 )
 
-                # ==========================================
-                # DEEPFACE ANALYSIS
-                # ==========================================
-
+                # DeepFace emotion analysis
                 results = DeepFace.analyze(
                     img_path=image_bgr,
                     actions=["emotion"],
@@ -237,27 +298,31 @@ if uploaded_file is not None:
             )
 
             # ==========================================
-            # BAR CHART
+            # MOBILE-FRIENDLY BAR CHART
             # ==========================================
 
             fig = px.bar(
                 df,
-                x="Emotion",
-                y="Confidence",
+                x="Confidence",
+                y="Emotion",
+                orientation="h",
                 color="Emotion",
                 title="Emotion Analysis",
                 text_auto=".2f"
             )
 
             fig.update_layout(
-                yaxis_title="Confidence (%)",
-                xaxis_title="Emotion",
-                showlegend=False
+                height=350,
+                yaxis_title="Emotion",
+                xaxis_title="Confidence (%)",
+                showlegend=False,
+                margin=dict(l=10, r=10, t=50, b=20)
             )
 
             st.plotly_chart(
                 fig,
-                use_container_width=True
+                width="stretch",
+                config={"responsive": True}
             )
 
             # ==========================================
@@ -268,7 +333,7 @@ if uploaded_file is not None:
 
             st.dataframe(
                 df,
-                use_container_width=True,
+                width="stretch",
                 hide_index=True
             )
 
@@ -292,12 +357,12 @@ if uploaded_file is not None:
     except ValueError as e:
 
         st.error("Face detection or image analysis error:")
-        st.code(str(e))
+        st.write(str(e))
 
     except Exception as e:
 
         st.error("An error occurred during image analysis:")
-        st.code(str(e))
+        st.exception(e)
 
 else:
 
