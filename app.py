@@ -1,8 +1,9 @@
-
+  
 import streamlit as st
 import numpy as np
 import pandas as pd
 import plotly.express as px
+import cv2
 
 from PIL import Image
 from deepface import DeepFace
@@ -23,7 +24,6 @@ st.set_page_config(
 
 st.markdown("""
 <style>
-
 .main-title {
     text-align: center;
     font-size: 38px;
@@ -44,7 +44,6 @@ st.markdown("""
     text-align: center;
     color: #166534;
 }
-
 </style>
 """, unsafe_allow_html=True)
 
@@ -123,7 +122,6 @@ uploaded_file = st.file_uploader(
 if uploaded_file is not None:
 
     try:
-
         image = Image.open(uploaded_file).convert("RGB")
 
         image_array = np.array(image)
@@ -131,7 +129,6 @@ if uploaded_file is not None:
         col1, col2 = st.columns(2)
 
         with col1:
-
             st.image(
                 image,
                 caption="Uploaded Image",
@@ -139,12 +136,9 @@ if uploaded_file is not None:
             )
 
         with col2:
-
             st.subheader("Image Information")
-
             st.write("Width:", image.width, "pixels")
             st.write("Height:", image.height, "pixels")
-
             st.write("Image format:", uploaded_file.type)
 
         st.divider()
@@ -161,23 +155,43 @@ if uploaded_file is not None:
 
             with st.spinner("AI is analyzing the face..."):
 
-                # DeepFace analysis
+                # Convert RGB image to BGR for OpenCV
+                image_bgr = cv2.cvtColor(
+                    image_array,
+                    cv2.COLOR_RGB2BGR
+                )
+
+                # ==========================================
+                # DEEPFACE ANALYSIS
+                # ==========================================
+
                 results = DeepFace.analyze(
-                    img_path=image_array,
+                    img_path=image_bgr,
                     actions=["emotion"],
                     detector_backend="opencv",
                     enforce_detection=True
                 )
 
-                # Select first detected face
+                # ==========================================
+                # GET DETECTION RESULT
+                # ==========================================
+
                 if isinstance(results, list):
+
+                    if len(results) == 0:
+                        st.error("No face detected in this image.")
+                        st.stop()
+
                     result = results[0]
+
                 else:
                     result = results
 
-                # Get emotion information
-                dominant_emotion = result["dominant_emotion"]
+                if "emotion" not in result:
+                    st.error("Emotion analysis was unsuccessful.")
+                    st.stop()
 
+                dominant_emotion = result["dominant_emotion"]
                 emotions = result["emotion"]
 
             # ==========================================
@@ -267,9 +281,7 @@ if uploaded_file is not None:
             face_region = result.get("region", {})
 
             if face_region:
-
                 st.write("Detected face coordinates:")
-
                 st.json(face_region)
 
             st.caption(
@@ -277,17 +289,14 @@ if uploaded_file is not None:
                 "of visible facial expressions, not actual feelings."
             )
 
-    except ValueError:
+    except ValueError as e:
 
-        st.error(
-            "No face detected. Please upload a clear "
-            "photograph containing a visible face."
-        )
+        st.error("Face detection or image analysis error:")
+        st.code(str(e))
 
     except Exception as e:
 
-        st.error("An error occurred during image analysis.")
-
+        st.error("An error occurred during image analysis:")
         st.code(str(e))
 
 else:
